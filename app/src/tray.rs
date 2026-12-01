@@ -3,6 +3,7 @@
 //! always-running part stays tiny (no GPU/OpenGL stack is loaded here).
 
 use crate::engine::Shared;
+use crate::i18n::{self, fill, Strings};
 use crate::icon;
 use crate::model::{Health, Request, Sample, Snapshot, UpdateStatus};
 use crate::paths::APP_TITLE;
@@ -165,13 +166,13 @@ pub fn run(shared: Arc<Shared>, updater: Sender<update::Cmd>) -> Receiver<Action
 
     // ---- menu ----------------------------------------------------------------
     let menu = Menu::new();
-    let m_status = MenuItem::new("Starting...", false, None);
-    let m_show = MenuItem::new("Show window", true, None);
-    let m_settings = MenuItem::new("Settings...", true, None);
-    let m_reroam = MenuItem::new("Force re-roam now", true, None);
-    let m_logs = MenuItem::new("Open log folder", true, None);
-    let m_update = MenuItem::new("Check for updates", true, None);
-    let m_quit = MenuItem::new("Quit", true, None);
+    let m_status = MenuItem::new("", false, None);
+    let m_show = MenuItem::new("", true, None);
+    let m_settings = MenuItem::new("", true, None);
+    let m_reroam = MenuItem::new("", true, None);
+    let m_logs = MenuItem::new("", true, None);
+    let m_update = MenuItem::new("", true, None);
+    let m_quit = MenuItem::new("", true, None);
     let _ = menu.append_items(&[
         &m_status,
         &PredefinedMenuItem::separator(),
@@ -195,10 +196,11 @@ pub fn run(shared: Arc<Shared>, updater: Sender<update::Cmd>) -> Receiver<Action
     let mut ui = Ui { window: None, popup: None, hover: None, hover_timer: 0 };
     let mut shown_health = (Health::Idle, i64::MIN);
     let mut update_ready = false;
+    let fixed = Fixed { show: &m_show, settings: &m_settings, reroam: &m_reroam, logs: &m_logs, quit: &m_quit };
 
     // Thread timers get their id from SetTimer, so keep it to tell timers apart.
     let refresh_timer = unsafe { SetTimer(None, TIMER_ID, 1000, None) };
-    refresh(&shared, &tray, &m_status, &m_update, &mut shown_health, &mut update_ready);
+    refresh(&shared, &tray, &m_status, &m_update, &fixed, &mut shown_health, &mut update_ready);
 
     let mut msg = MSG::default();
     loop {
@@ -209,7 +211,7 @@ pub fn run(shared: Arc<Shared>, updater: Sender<update::Cmd>) -> Receiver<Action
         match msg.message {
             WM_TIMER if ui.hover_timer != 0 && msg.wParam.0 == ui.hover_timer => ui.hover_elapsed(),
             WM_TIMER => {
-                refresh(&shared, &tray, &m_status, &m_update, &mut shown_health, &mut update_ready);
+                refresh(&shared, &tray, &m_status, &m_update, &fixed, &mut shown_health, &mut update_ready);
                 if shared.is_quitting() {
                     unsafe { PostQuitMessage(0) };
                 }
@@ -293,11 +295,20 @@ fn refresh(
     tray: &TrayIcon,
     m_status: &MenuItem,
     m_update: &MenuItem,
+    fixed: &Fixed,
     shown: &mut (Health, i64),
     update_ready: &mut bool,
 ) {
     let snap = shared.snapshot();
-    let health = snap.health(&shared.settings());
+    let settings = shared.settings();
+    let t = i18n::effective(settings.language).strings();
+    // Cheap, and keeps the menu in step with a language change made in Settings.
+    fixed.show.set_text(t.tray_show);
+    fixed.settings.set_text(t.tray_settings);
+    fixed.reroam.set_text(t.force_reroam);
+    fixed.logs.set_text(t.open_log);
+    fixed.quit.set_text(t.tray_quit);
+    let health = snap.health(&settings);
     // Redraw the sparkline only when a new ping arrived or the health colour changed.
     let samples = shared.recent_samples(28);
     let key = (health, samples.last().map_or(0, |s| s.t));
@@ -307,10 +318,10 @@ fn refresh(
             *shown = key;
         }
     }
-    let _ = tray.set_tooltip(Some(tooltip(&snap)));
-    m_status.set_text(status_line(&snap));
+    let _ = tray.set_tooltip(Some(tooltip(&snap, t)));
+    m_status.set_text(status_line(&snap, t));
 
-    let (text, ready) = update_menu_text(&snap.update);
+    let (text, ready) = update_menu_text(&snap.update, t);
     if ready != *update_ready {
         *update_ready = ready;
     }
@@ -318,21 +329,30 @@ fn refresh(
     m_update.set_enabled(!matches!(snap.update, UpdateStatus::ManagedByStore | UpdateStatus::Checking | UpdateStatus::Downloading(_)));
 }
 
-fn update_menu_text(u: &UpdateStatus) -> (String, bool) {
+/// The menu items whose text never changes except with the language.
+struct Fixed<'a> {
+    show: &'a MenuItem,
+    settings: &'a MenuItem,
+    reroam: &'a MenuItem,
+    logs: &'a MenuItem,
+    quit: &'a MenuItem,
+}
+
+fn update_menu_text(u: &UpdateStatus, t: &Strings) -> (String, bool) {
     match u {
-        UpdateStatus::Ready(v) => (format!("Restart to update to v{v}"), true),
-        UpdateStatus::Checking => ("Checking for updates...".into(), false),
-        UpdateStatus::Downloading(p) => (format!("Downloading update ({p}%)"), false),
-        UpdateStatus::ManagedByStore => ("Updates: managed by Microsoft Store".into(), false),
-        _ => ("Check for updates".into(), false),
+        UpdateStatus::Ready(v) => (fill(t.tray_restart_to, &[("v", v)]), true),
+        UpdateStatus::Checking => (t.upd_checking.into(), false),
+        UpdateStatus::Downloading(p) => (fill(t.tray_downloading, &[("p", &p.to_string())]), false),
+        UpdateStatus::ManagedByStore => (t.tray_store.into(), false),
+        _ => (t.check_updates.into(), false),
     }
 }
 
 /// `NotifyIconData.szTip` holds 127 characters; stay under that.
-pub fn tooltip(snap: &Snapshot) -> String {
+pub fn tooltip(snap: &Snapshot, t: &Strings) -> String {
     let ms = match (snap.have_ping, snap.last_ping_ms) {
         (false, _) => "...".to_string(),
-        (true, None) => "DROP".to_string(),
+        (true, None) => t.drop_word.to_string(),
         (true, Some(v)) => format!("{v}ms"),
     };
     let flag = if snap.reroaming {
@@ -347,7 +367,7 @@ pub fn tooltip(snap: &Snapshot) -> String {
             let tail = w.bssid.rsplit(':').take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(":");
             format!("{ms}  {}% {}dBm{flag}\n{tail}  ch{} {}/{}M", w.signal_pct, w.rssi, w.channel, w.rx_mbps, w.tx_mbps)
         }
-        None => format!("{ms}  no Wi-Fi{flag}"),
+        None => format!("{ms}  {}{flag}", t.no_wifi),
     };
     if t.chars().count() > 120 {
         t = t.chars().take(120).collect();
@@ -355,15 +375,15 @@ pub fn tooltip(snap: &Snapshot) -> String {
     t
 }
 
-fn status_line(snap: &Snapshot) -> String {
+fn status_line(snap: &Snapshot, t: &Strings) -> String {
     let ms = match (snap.have_ping, snap.last_ping_ms) {
-        (false, _) => "starting".to_string(),
-        (true, None) => "DROP".to_string(),
+        (false, _) => t.starting_word.to_string(),
+        (true, None) => t.drop_word.to_string(),
         (true, Some(v)) => format!("{v}ms"),
     };
     match &snap.wifi {
         Some(w) => format!("{ms}   {}   {}%", w.bssid, w.signal_pct),
-        None => format!("{ms}   not connected"),
+        None => format!("{ms}   {}", t.not_connected),
     }
 }
 
@@ -390,7 +410,7 @@ mod tests {
             }),
             ..Snapshot::default()
         };
-        let t = tooltip(&snap);
+        let t = tooltip(&snap, crate::i18n::Lang::En.strings());
         assert!(t.chars().count() <= 127);
         assert!(t.contains("23ms"));
         assert!(t.contains("10:00:01"));
@@ -400,6 +420,6 @@ mod tests {
     #[test]
     fn tooltip_handles_no_wifi_and_drops() {
         let snap = Snapshot { have_ping: true, last_ping_ms: None, ..Snapshot::default() };
-        assert_eq!(tooltip(&snap), "DROP  no Wi-Fi");
+        assert_eq!(tooltip(&snap, crate::i18n::Lang::En.strings()), "DROP  no Wi-Fi");
     }
 }

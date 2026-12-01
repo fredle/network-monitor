@@ -60,9 +60,7 @@ fn run(shared: Arc<Shared>, rx: std::sync::mpsc::Receiver<Cmd>) {
         shared.set_update_status(UpdateStatus::Unavailable);
         for cmd in rx {
             if let Cmd::CheckNow = cmd {
-                shared.set_update_status(UpdateStatus::Failed(
-                    "Updates need the installed version of the app (this is a portable or development build).".into(),
-                ));
+                shared.set_update_status(UpdateStatus::NeedsInstall);
             }
         }
         return;
@@ -98,7 +96,7 @@ fn run(shared: Arc<Shared>, rx: std::sync::mpsc::Receiver<Cmd>) {
         first_done = true;
         forced = false;
         if s.update_source.is_empty() {
-            shared.set_update_status(UpdateStatus::Failed("No update source is configured.".into()));
+            shared.set_update_status(UpdateStatus::NoSource);
             continue;
         }
         if pending.is_some() {

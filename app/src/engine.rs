@@ -3,6 +3,7 @@
 
 use crate::events;
 use crate::history::{self, HistoryFile};
+use crate::i18n::{self, fill, Strings};
 use crate::logging;
 use crate::model::{Message, Sample, Snapshot, UpdateStatus, WifiInfo};
 use crate::paths;
@@ -143,12 +144,13 @@ impl Shared {
         if new.start_with_windows != old_startup {
             let me = Arc::clone(self);
             let enable = new.start_with_windows;
-            std::thread::spawn(move || match platform::set_start_with_windows(enable) {
+            let strings = i18n::effective(new.language).strings();
+            std::thread::spawn(move || match platform::set_start_with_windows(enable, strings) {
                 Ok(()) => logging::info(&format!("start with Windows: {}", if enable { "on" } else { "off" })),
                 Err(e) => {
                     logging::error(&format!("start with Windows failed: {e}"));
                     me.lock().settings.start_with_windows = platform::start_with_windows_enabled();
-                    me.broadcast(Message::Notice(format!("Could not change start-with-Windows: {e}")));
+                    me.broadcast(Message::Notice(fill(strings.t_startup_failed, &[("e", &e)])));
                 }
             });
         }
@@ -166,6 +168,12 @@ impl Shared {
             g.snap.update = status;
         }
         self.broadcast_state();
+    }
+
+    /// Texts in the language the user chose (or Windows' language).
+    fn t(&self) -> &'static Strings {
+        let choice = self.lock().settings.language;
+        i18n::effective(choice).strings()
     }
 
     fn notify(&self, title: &str, body: &str) {
@@ -400,15 +408,18 @@ impl Shared {
             )
         };
         if busy {
-            self.notify("Re-roam", "A re-roam is already in progress.");
+            let t = self.t();
+            self.notify(t.t_reroam, t.t_busy);
             return;
         }
         if let Some(left) = cooldown {
-            self.notify("Re-roam", &format!("Cooldown active - try again in {}s.", left.as_secs() + 1));
+            let t = self.t();
+            self.notify(t.t_reroam, &fill(t.t_cooldown, &[("n", &(left.as_secs() + 1).to_string())]));
             return;
         }
         let Some(link) = link else {
-            self.notify("Re-roam", "Not connected to Wi-Fi.");
+            let t = self.t();
+            self.notify(t.t_reroam, t.t_no_wifi);
             return;
         };
         // Prefer the strongest other AP on this network if it beats the current one;
@@ -470,7 +481,7 @@ impl Shared {
         match (result, landed) {
             (Err(code), _) => {
                 logging::error(&format!("re-roam failed: {}", wifi::describe_error(code)));
-                self.notify("Re-roam failed", &wifi::describe_error(code));
+                self.notify(self.t().t_failed, &wifi::describe_error(code));
             }
             (Ok(()), Some(l)) => {
                 logging::info(&format!(
@@ -481,12 +492,17 @@ impl Shared {
                     l.info.rssi
                 ));
                 if manual {
-                    self.notify("Re-roam complete", &format!("Connected to {} ({} dBm)", l.info.bssid, l.info.rssi));
+                    let t = self.t();
+                    self.notify(
+                        t.t_complete_title,
+                        &fill(t.t_complete, &[("bssid", &l.info.bssid), ("rssi", &l.info.rssi.to_string())]),
+                    );
                 }
             }
             (Ok(()), None) => {
                 logging::warn("re-roam: link did not come back within the timeout");
-                self.notify("Re-roam", "The connection has not come back yet.");
+                let t = self.t();
+                self.notify(t.t_reroam, t.t_waiting);
             }
         }
     }
@@ -511,9 +527,10 @@ impl Shared {
                     g.snap.driver_events += list.len() as u32;
                     g.snap.driver_events
                 };
+                let t = self.t();
                 self.notify(
-                    "Wi-Fi driver fault",
-                    &format!("{} new driver event(s). Total since start: {}", list.len(), total),
+                    t.t_driver,
+                    &fill(t.t_driver_body, &[("n", &list.len().to_string()), ("total", &total.to_string())]),
                 );
                 self.broadcast_state();
             }

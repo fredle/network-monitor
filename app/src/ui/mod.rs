@@ -5,6 +5,7 @@
 mod chart;
 mod settings_panel;
 
+use crate::i18n::{self, fill, Lang, Strings};
 use crate::ipc::{self, Connection};
 use crate::model::{Message, Request, Sample, Snapshot, UpdateStatus};
 use crate::paths::APP_TITLE;
@@ -145,6 +146,8 @@ struct UiApp {
     anchor: (i32, i32),
     outside_since: Option<Instant>,
     opened_at: Instant,
+    lang: Lang,
+    fonts_for: Option<Lang>,
 }
 
 impl UiApp {
@@ -166,6 +169,9 @@ impl UiApp {
             anchor,
             outside_since: None,
             opened_at: Instant::now(),
+            // Until the daemon answers, go by the saved choice (or Windows' language).
+            lang: i18n::effective(Settings::load(&crate::paths::settings_file()).language),
+            fonts_for: None,
         }
     }
 
@@ -243,35 +249,43 @@ impl eframe::App for UiApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.pump();
         let ctx = ui.ctx().clone();
+        if self.data.connected {
+            self.lang = i18n::effective(self.data.settings.language);
+        }
+        if self.fonts_for != Some(self.lang) {
+            install_fonts(&ctx, self.lang);
+            self.fonts_for = Some(self.lang);
+        }
+        let t = self.lang.strings();
         // Repaint at least once a second so the clock and "reconnecting" state stay live.
         ctx.request_repaint_after(Duration::from_millis(1000));
 
         if self.kind == Kind::Popup {
-            self.popup_ui(ui, &ctx);
+            self.popup_ui(ui, &ctx, t);
             return;
         }
 
         egui::Panel::top("tabs").show(ui, |ui| {
             ui.horizontal(|ui| {
-                for (t, label) in [(Tab::Status, "Status"), (Tab::Settings, "Settings"), (Tab::About, "About")] {
-                    if ui.selectable_label(self.tab == t, RichText::new(label).size(15.0)).clicked() {
-                        self.tab = t;
+                for (tab, label) in [(Tab::Status, t.tab_status), (Tab::Settings, t.tab_settings), (Tab::About, t.tab_about)] {
+                    if ui.selectable_label(self.tab == tab, RichText::new(label).size(15.0)).clicked() {
+                        self.tab = tab;
                     }
                 }
                 if !self.data.connected {
-                    ui.colored_label(Color32::from_rgb(230, 160, 40), "  Connecting to the monitor...");
+                    ui.colored_label(Color32::from_rgb(230, 160, 40), t.connecting);
                 }
             });
         });
 
         egui::CentralPanel::default().show(ui, |ui| match self.tab {
-            Tab::Status => self.status_ui(ui),
+            Tab::Status => self.status_ui(ui, t),
             Tab::Settings => {
-                if let Some(req) = self.panel.show(ui, &self.data) {
+                if let Some(req) = self.panel.show(ui, &self.data, t) {
                     self.send(req);
                 }
             }
-            Tab::About => self.about_ui(ui),
+            Tab::About => self.about_ui(ui, t),
         });
         if let Some((text, _)) = &self.data.notice {
             egui::Panel::bottom("notice").show(ui, |ui| {
@@ -282,7 +296,7 @@ impl eframe::App for UiApp {
 }
 
 impl UiApp {
-    fn popup_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    fn popup_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, t: &Strings) {
         if self.opened_at.elapsed() > Duration::from_millis(300) && !self.cursor_near_popup() {
             let since = *self.outside_since.get_or_insert_with(Instant::now);
             if since.elapsed() > Duration::from_millis(700) {
@@ -302,13 +316,13 @@ impl UiApp {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.add_space(6.0);
-                ui.label(RichText::new(summary_line(&self.data.snap)).monospace());
+                ui.label(RichText::new(summary_line(&self.data.snap, t)).monospace());
             });
             ui.add_space(2.0);
             self.data.history.make_contiguous();
             let (samples, _) = self.data.history.as_slices();
             let size = ui.available_size();
-            chart::draw(ui, size, samples, self.data.settings.high_latency_ms * 3 / 4);
+            chart::draw(ui, size, samples, self.data.settings.high_latency_ms * 3 / 4, t);
         });
         if clicked {
             // Ask the daemon to show the main window, then dismiss the mini window.
@@ -339,7 +353,7 @@ impl UiApp {
         }
     }
 
-    fn status_ui(&mut self, ui: &mut egui::Ui) {
+    fn status_ui(&mut self, ui: &mut egui::Ui, t: &Strings) {
         let snap = self.data.snap.clone();
         let w = snap.wifi.clone();
         ui.add_space(6.0);
@@ -352,25 +366,25 @@ impl UiApp {
             kv(ui, "SSID", w.as_ref().map_or(dash.clone(), |w| w.ssid.clone()));
             kv(ui, "BSSID", w.as_ref().map_or(dash.clone(), |w| w.bssid.clone()));
             ui.end_row();
-            kv(ui, "Band / channel", w.as_ref().map_or(dash.clone(), |w| format!("{} / {}", w.band, w.channel)));
-            kv(ui, "Signal", w.as_ref().map_or(dash.clone(), |w| format!("{}%  ({} dBm)", w.signal_pct, w.rssi)));
+            kv(ui, t.l_band_channel, w.as_ref().map_or(dash.clone(), |w| format!("{} / {}", w.band, w.channel)));
+            kv(ui, t.l_signal, w.as_ref().map_or(dash.clone(), |w| format!("{}%  ({} dBm)", w.signal_pct, w.rssi)));
             ui.end_row();
-            kv(ui, "Rate", w.as_ref().map_or(dash.clone(), |w| format!("{}/{} Mbps", w.rx_mbps, w.tx_mbps)));
-            kv(ui, "Adapter", snap.adapter.clone().unwrap_or(dash.clone()));
+            kv(ui, t.l_rate, w.as_ref().map_or(dash.clone(), |w| format!("{}/{} Mbps", w.rx_mbps, w.tx_mbps)));
+            kv(ui, t.l_adapter, snap.adapter.clone().unwrap_or(dash.clone()));
             ui.end_row();
-            kv(ui, "Ping", ping_text(&snap));
-            kv(ui, "Drops", format!("{} / {}", snap.drops, snap.total));
+            kv(ui, t.l_ping, ping_text(&snap, t));
+            kv(ui, t.l_drops, format!("{} / {}", snap.drops, snap.total));
             ui.end_row();
-            kv(ui, "Driver events", snap.driver_events.to_string());
-            kv(ui, "Roams / link losses", format!("{} / {}{}", snap.roams, snap.link_loss, if snap.reroaming { "   [RE-ROAMING]" } else { "" }));
+            kv(ui, t.l_driver_events, snap.driver_events.to_string());
+            kv(ui, t.l_roams_links, format!("{} / {}{}", snap.roams, snap.link_loss, if snap.reroaming { format!("   {}", t.re_roaming) } else { String::new() }));
             ui.end_row();
         });
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if ui.add_enabled(!snap.reroaming && snap.wifi.is_some(), egui::Button::new("Force re-roam now")).clicked() {
+            if ui.add_enabled(!snap.reroaming && snap.wifi.is_some(), egui::Button::new(t.force_reroam)).clicked() {
                 self.send(Request::Reroam);
             }
-            if ui.button("Open log folder").clicked() {
+            if ui.button(t.open_log).clicked() {
                 self.send(Request::OpenLogFolder);
             }
         });
@@ -378,67 +392,94 @@ impl UiApp {
         self.data.history.make_contiguous();
         let (samples, _) = self.data.history.as_slices();
         let size = ui.available_size();
-        chart::draw(ui, size, samples, self.data.settings.high_latency_ms * 3 / 4);
+        chart::draw(ui, size, samples, self.data.settings.high_latency_ms * 3 / 4, t);
     }
 
-    fn about_ui(&mut self, ui: &mut egui::Ui) {
+    fn about_ui(&mut self, ui: &mut egui::Ui, t: &Strings) {
         ui.add_space(8.0);
         ui.heading(APP_TITLE);
-        ui.label(format!("Version {}", self.data.snap.version));
+        ui.label(fill(t.version, &[("v", &self.data.snap.version)]));
         ui.add_space(10.0);
-        ui.label(RichText::new("Updates").strong());
-        ui.label(update_text(&self.data.snap.update));
+        ui.label(RichText::new(t.updates).strong());
+        ui.label(update_text(&self.data.snap.update, t));
         ui.horizontal(|ui| {
             let idle = !matches!(
                 self.data.snap.update,
                 UpdateStatus::Checking | UpdateStatus::Downloading(_) | UpdateStatus::ManagedByStore
             );
             if let UpdateStatus::Ready(_) = self.data.snap.update {
-                if ui.button("Restart to update").clicked() {
+                if ui.button(t.restart_update).clicked() {
                     self.send(Request::ApplyUpdate);
                 }
-            } else if ui.add_enabled(idle, egui::Button::new("Check for updates")).clicked() {
+            } else if ui.add_enabled(idle, egui::Button::new(t.check_updates)).clicked() {
                 self.send(Request::CheckUpdate);
             }
         });
         ui.add_space(10.0);
-        ui.label(RichText::new("Data").strong());
+        ui.label(RichText::new(t.data).strong());
         ui.label(crate::paths::data_dir().display().to_string());
         ui.add_space(14.0);
-        if ui.button("Quit Network Monitor").clicked() {
+        if ui.button(t.quit_app).clicked() {
             self.send(Request::Quit);
             ui.ctx().send_viewport_cmd(ViewportCommand::Close);
         }
     }
 }
 
-pub(crate) fn update_text(u: &UpdateStatus) -> String {
+pub(crate) fn update_text(u: &UpdateStatus, t: &Strings) -> String {
     match u {
-        UpdateStatus::Unavailable => "Automatic updates are not available for this build.".into(),
-        UpdateStatus::ManagedByStore => "Updates are delivered by the Microsoft Store.".into(),
-        UpdateStatus::Idle => "Up to date (not checked yet this session).".into(),
-        UpdateStatus::Checking => "Checking for updates...".into(),
-        UpdateStatus::UpToDate => "You have the latest version.".into(),
-        UpdateStatus::Downloading(p) => format!("Downloading update... {p}%"),
-        UpdateStatus::Ready(v) => format!("Version {v} is downloaded and ready. Restart to install."),
-        UpdateStatus::Failed(e) => format!("Update check failed: {e}"),
+        UpdateStatus::Unavailable => t.upd_unavailable.into(),
+        UpdateStatus::ManagedByStore => t.upd_store.into(),
+        UpdateStatus::Idle => t.upd_idle.into(),
+        UpdateStatus::Checking => t.upd_checking.into(),
+        UpdateStatus::UpToDate => t.upd_latest.into(),
+        UpdateStatus::Downloading(p) => fill(t.upd_downloading, &[("p", &p.to_string())]),
+        UpdateStatus::Ready(v) => fill(t.upd_ready, &[("v", v)]),
+        UpdateStatus::Failed(e) => fill(t.upd_failed, &[("e", e)]),
+        UpdateStatus::NeedsInstall => t.upd_portable.into(),
+        UpdateStatus::NoSource => t.upd_no_source.into(),
     }
 }
 
-fn ping_text(snap: &Snapshot) -> String {
+fn ping_text(snap: &Snapshot, t: &Strings) -> String {
     match (snap.have_ping, snap.last_ping_ms) {
         (false, _) => "...".into(),
-        (true, None) => "DROP".into(),
+        (true, None) => t.drop_word.into(),
         (true, Some(ms)) => format!("{ms} ms"),
     }
 }
 
-fn summary_line(snap: &Snapshot) -> String {
+fn summary_line(snap: &Snapshot, t: &Strings) -> String {
     let (ssid, sig, ch) = match &snap.wifi {
         Some(w) => (w.ssid.clone(), format!("{}% {}dBm", w.signal_pct, w.rssi), format!("ch{}", w.channel)),
-        None => ("no Wi-Fi".into(), String::new(), String::new()),
+        None => (t.no_wifi.into(), String::new(), String::new()),
     };
-    format!("{}  {}  {}  {}", ping_text(snap), ssid, sig, ch)
+    format!("{}  {}  {}  {}", ping_text(snap, t), ssid, sig, ch)
+}
+
+/// Windows' own fonts for the East Asian languages, behind egui's built-in
+/// ones (which cover Latin, Cyrillic and symbols). Windows' language is
+/// included so SSIDs and adapter names in the user's script show too.
+fn install_fonts(ctx: &egui::Context, lang: Lang) {
+    let fonts_dir = std::path::PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts");
+    let mut fonts = egui::FontDefinitions::default();
+    for l in [lang, Lang::system()] {
+        // The shift puts mixed text ("3枚", "ch36") on one baseline: some of
+        // these fonts sit higher on the line than the Latin font.
+        for (file, shift) in l.system_fonts() {
+            if fonts.font_data.contains_key(*file) {
+                break;
+            }
+            let Ok(bytes) = std::fs::read(fonts_dir.join(file)) else { continue };
+            let data = egui::FontData::from_owned(bytes).tweak(egui::FontTweak { y_offset_factor: *shift, ..Default::default() });
+            fonts.font_data.insert((*file).to_owned(), std::sync::Arc::new(data));
+            for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                fonts.families.entry(family).or_default().push((*file).to_owned());
+            }
+            break;
+        }
+    }
+    ctx.set_fonts(fonts);
 }
 
 #[cfg(test)]
@@ -448,7 +489,7 @@ mod tests {
     #[test]
     fn summary_handles_missing_wifi() {
         let s = Snapshot { have_ping: true, last_ping_ms: None, ..Snapshot::default() };
-        assert!(summary_line(&s).starts_with("DROP  no Wi-Fi"));
+        assert!(summary_line(&s, Lang::En.strings()).starts_with("DROP  no Wi-Fi"));
     }
 
     #[test]

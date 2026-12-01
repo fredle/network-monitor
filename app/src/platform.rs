@@ -133,9 +133,9 @@ pub fn promote_tray_icon() {
 /// Enable/disable launching at sign-in. Store builds use the manifest's
 /// StartupTask (the only mechanism the Store allows); everything else uses the
 /// per-user Run key, which needs no elevation.
-pub fn set_start_with_windows(enable: bool) -> Result<(), String> {
+pub fn set_start_with_windows(enable: bool, t: &crate::i18n::Strings) -> Result<(), String> {
     if is_packaged() {
-        return set_startup_task(enable);
+        return set_startup_task(enable, t);
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let key = windows_registry::CURRENT_USER.create(RUN_KEY).map_err(|e| e.to_string())?;
@@ -160,14 +160,14 @@ pub fn start_with_windows_enabled() -> bool {
         .is_ok()
 }
 
-fn set_startup_task(enable: bool) -> Result<(), String> {
+fn set_startup_task(enable: bool, t: &crate::i18n::Strings) -> Result<(), String> {
     use windows::ApplicationModel::{StartupTask, StartupTaskState};
     let task = StartupTask::GetAsync(&HSTRING::from(STARTUP_TASK_ID))
         .and_then(|op| op.join())
         .map_err(|e| e.to_string())?;
     if enable {
         let state = task.RequestEnableAsync().and_then(|op| op.join()).map_err(|e| e.to_string())?;
-        if state == StartupTaskState::Enabled { Ok(()) } else { Err("Windows blocked the startup request; enable it in Settings > Apps > Startup".into()) }
+        if state == StartupTaskState::Enabled { Ok(()) } else { Err(t.t_startup_blocked.into()) }
     } else {
         task.Disable().map_err(|e| e.to_string())
     }

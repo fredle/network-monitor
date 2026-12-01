@@ -50,6 +50,8 @@ pub struct Settings {
     // App
     pub notifications: bool,
     pub start_with_windows: bool,
+    /// `None` follows the Windows display language.
+    pub language: Option<crate::i18n::Lang>,
 
     // Updates
     pub auto_update: bool,
@@ -91,6 +93,7 @@ impl Default for Settings {
 
             notifications: true,
             start_with_windows: true,
+            language: None,
 
             auto_update: true,
             auto_install_updates: false,

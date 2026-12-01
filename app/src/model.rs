@@ -37,6 +37,10 @@ pub enum UpdateStatus {
     /// A newer version is downloaded and waiting for a restart.
     Ready(String),
     Failed(String),
+    /// Updates need the installed app, not a portable or development build.
+    NeedsInstall,
+    /// The update source setting is empty.
+    NoSource,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]

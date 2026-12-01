@@ -4,6 +4,7 @@
 mod engine;
 mod events;
 mod history;
+mod i18n;
 mod icon;
 mod ipc;
 mod logging;
@@ -71,7 +72,7 @@ fn run_daemon(background: bool) {
     // Start with Windows by default: register on the very first run only (no
     // settings file yet), so turning it off later is respected.
     if !paths::settings_file().exists() {
-        if let Err(e) = platform::set_start_with_windows(true) {
+        if let Err(e) = platform::set_start_with_windows(true, i18n::Lang::En.strings()) {
             logging::warn(&format!("could not enable start with Windows: {e}"));
         }
     }
@@ -85,7 +86,8 @@ fn run_daemon(background: bool) {
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(1500));
             if s.settings().notifications {
-                platform::toast("Network Monitor is running", "");
+                let t = i18n::effective(s.settings().language).strings();
+                platform::toast(t.t_running, "");
             }
         });
     }

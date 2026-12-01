@@ -138,3 +138,66 @@ jobs:
           $global:LASTEXITCODE = 0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload installer to R2 (download mirror)
+        shell: pwsh
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # R2 does not support the newer default checksum headers.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          # The Store's Package URL validation rejects GitHub Release asset
+          # URLs (they 302 to a signed CDN URL); R2 behind its custom domain
+          # serves the file directly.
+          $version = $env:GITHUB_REF_NAME -replace '^v',''
+          $setup = Get-ChildItem "Releases" -Filter "*Setup.exe" | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $setup) { throw "no *Setup.exe found under Releases\" }
+          aws s3 cp "$setup" "s3://${{ vars.R2_BUCKET }}/network-monitor/$version/NetworkMonitorSetup.exe" `
+            --endpoint-url "https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" `
+            --content-type application/x-msdownload
+          if ($LASTEXITCODE -ne 0) { throw "R2 upload failed with exit code $LASTEXITCODE" }
+          "Package URL: ${{ vars.DL_BASE_URL }}/network-monitor/$version/NetworkMonitorSetup.exe" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      # Skipped until STORE_PRODUCT_ID is set on the repo.
+      - name: Set up Microsoft Store Developer CLI
+        if: ${{ vars.STORE_PRODUCT_ID != '' }}
+        uses: microsoft/microsoft-store-apppublisher@v1.1
+
+      - name: Submit to Microsoft Store
+        if: ${{ vars.STORE_PRODUCT_ID != '' }}
+        shell: pwsh
+        env:
+          STORE_PRODUCT_ID: ${{ vars.STORE_PRODUCT_ID }}
+        run: |
+          msstore reconfigure `
+            --tenantId "${{ vars.AZURE_TENANT_ID }}" `
+            --sellerId "${{ vars.PARTNER_CENTER_SELLER_ID }}" `
+            --clientId "${{ vars.PARTNER_CENTER_CLIENT_ID }}" `
+            --clientSecret "${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}"
+          if ($LASTEXITCODE -ne 0) { throw "msstore reconfigure failed with exit code $LASTEXITCODE" }
+
+          $version = $env:GITHUB_REF_NAME -replace '^v',''
+          $url = "${{ vars.DL_BASE_URL }}/network-monitor/$version/NetworkMonitorSetup.exe"
+
+          $raw = msstore submission get $env:STORE_PRODUCT_ID
+          if ($LASTEXITCODE -ne 0) { throw "msstore submission get failed with exit code $LASTEXITCODE" }
+          $submission = ($raw -join "`n") | ConvertFrom-Json
+
+          $pkg = $submission.Packages | Where-Object { $_.Architectures -contains 'X64' } | Select-Object -First 1
+          if (-not $pkg) { throw "no x64 package found in the Store submission" }
+          $pkg.PackageUrl = $url
+          $pkg.InstallerParameters = '--silent'
+          $pkg.IsSilentInstall = $false
+
+          $submission | ConvertTo-Json -Depth 100 | Set-Content -Path store-package.json -Encoding utf8
+
+          # Fails while a previous submission is still in certification.
+          msstore submission update $env:STORE_PRODUCT_ID --payload store-package.json
+          if ($LASTEXITCODE -ne 0) { throw "msstore submission update failed with exit code $LASTEXITCODE" }
+
+          msstore submission publish $env:STORE_PRODUCT_ID
+          if ($LASTEXITCODE -ne 0) { throw "msstore submission publish failed with exit code $LASTEXITCODE" }
+          "Submitted $url to the Microsoft Store for certification." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

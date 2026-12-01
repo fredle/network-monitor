@@ -50,7 +50,7 @@ const COL_GOOD: Color32 = Color32::from_rgb(90, 200, 120);
 const COL_SLOW: Color32 = Color32::from_rgb(220, 180, 50);
 const COL_DROP: Color32 = Color32::from_rgba_premultiplied(150, 40, 40, 170);
 
-pub fn draw(ui: &mut egui::Ui, size: Vec2, samples: &[Sample], slow_avg_ms: u32) {
+pub fn draw(ui: &mut egui::Ui, size: Vec2, samples: &[Sample], slow_avg_ms: u32, t: &crate::i18n::Strings) {
     let (resp, painter) = ui.allocate_painter(size, egui::Sense::hover());
     let rect = resp.rect;
     painter.rect_filled(rect, 0.0, Color32::from_rgb(18, 18, 22));
@@ -58,7 +58,7 @@ pub fn draw(ui: &mut egui::Ui, size: Vec2, samples: &[Sample], slow_avg_ms: u32)
     let hud_font = FontId::monospace(12.5);
 
     if samples.len() < 2 {
-        painter.text(rect.center(), Align2::CENTER_CENTER, "Collecting ping samples...", hud_font, COL_TEXT);
+        painter.text(rect.center(), Align2::CENTER_CENTER, t.collecting, hud_font, COL_TEXT);
         return;
     }
 
@@ -143,7 +143,16 @@ pub fn draw(ui: &mut egui::Ui, size: Vec2, samples: &[Sample], slow_avg_ms: u32)
     painter.text(
         Pos2::new(plot.right(), rect.top() + 4.0),
         Align2::RIGHT_TOP,
-        format!("min {}  avg {}  max {}  drops {}/{}", st.min, st.avg, st.max, st.drops, st.total),
+        crate::i18n::fill(
+            t.chart_hud,
+            &[
+                ("min", &st.min.to_string()),
+                ("avg", &st.avg.to_string()),
+                ("max", &st.max.to_string()),
+                ("drops", &st.drops.to_string()),
+                ("total", &st.total.to_string()),
+            ],
+        ),
         hud_font,
         COL_TEXT,
     );
