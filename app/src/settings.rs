@@ -58,6 +58,9 @@ pub struct Settings {
     pub auto_install_updates: bool,
     pub update_interval_hours: u32,
     pub update_source: String,
+
+    // "Rate it on the Store" line (src/rate.rs)
+    pub rate: crate::rate::RateState,
 }
 
 impl Default for Settings {
@@ -99,6 +102,7 @@ impl Default for Settings {
             auto_install_updates: false,
             update_interval_hours: 6,
             update_source: DEFAULT_UPDATE_SOURCE.into(),
+            rate: Default::default(),
         }
     }
 }

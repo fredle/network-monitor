@@ -23,6 +23,10 @@ use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetCursorPos, GetWind
 const POPUP_SIZE: [f32; 2] = [400.0, 240.0];
 const WINDOW_SIZE: [f32; 2] = [760.0, 600.0];
 const RECONNECT_EVERY: Duration = Duration::from_secs(2);
+/// The app's Microsoft Store ID, for the "Rate it on the Store" line (src/rate.rs).
+const STORE_ID: &str = "XPFLZXVNF5WMVM";
+/// Answered pings in a row (about two minutes at the default rate) that count as a good moment.
+const GOOD_RUN: usize = 120;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -148,6 +152,8 @@ struct UiApp {
     opened_at: Instant,
     lang: Lang,
     fonts_for: Option<Lang>,
+    /// The "Rate it on the Store" line (src/rate.rs).
+    rate: crate::rate::RatePrompt,
 }
 
 impl UiApp {
@@ -172,7 +178,32 @@ impl UiApp {
             // Until the daemon answers, go by the saved choice (or Windows' language).
             lang: i18n::effective(Settings::load(&crate::paths::settings_file()).language),
             fonts_for: None,
+            rate: Default::default(),
         }
+    }
+
+    /// A good moment for the Store line: the window is open, Wi-Fi is up and the
+    /// last two minutes of pings were all answered. Any drop or notice hides it.
+    fn rate_moments(&mut self) {
+        let d = &self.data;
+        if !d.connected {
+            return;
+        }
+        let recent: Vec<_> = d.history.iter().rev().take(GOOD_RUN).collect();
+        let dropped = recent.iter().any(|s| s.ms.is_none()) || d.notice.is_some();
+        if dropped {
+            self.rate.bad_moment();
+        } else if recent.len() >= GOOD_RUN && d.snap.wifi.is_some() && !d.snap.reroaming {
+            let version = env!("CARGO_PKG_VERSION");
+            if self.rate.good_moment(&mut self.data.settings.rate, version, STORE_ID) {
+                self.save_rate();
+            }
+        }
+    }
+
+    /// Persist the rate state through the daemon, which owns settings.json.
+    fn save_rate(&self) {
+        self.send(Request::SetSettings(Box::new(self.data.settings.clone())));
     }
 
     fn send(&self, req: Request) {
@@ -277,6 +308,18 @@ impl eframe::App for UiApp {
                 }
             });
         });
+
+        self.rate_moments();
+        if self.rate.visible() && !self.data.settings.rate.closed {
+            egui::Panel::bottom("rate").show(ui, |ui| {
+                ui.add_space(3.0);
+                let (lang, state) = (self.lang.code(), &mut self.data.settings.rate);
+                if self.rate.show(ui, state, STORE_ID, Some(lang), false) {
+                    self.save_rate();
+                }
+                ui.add_space(3.0);
+            });
+        }
 
         egui::CentralPanel::default().show(ui, |ui| match self.tab {
             Tab::Status => self.status_ui(ui, t),

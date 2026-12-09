@@ -11,6 +11,12 @@ mod model;
 #[path = "../src/settings.rs"]
 #[allow(dead_code)]
 mod settings;
+#[path = "../src/rate.rs"]
+#[allow(dead_code)]
+mod rate;
+#[path = "../src/theme.rs"]
+#[allow(dead_code)]
+mod theme;
 #[path = "../src/icon.rs"]
 #[allow(dead_code)]
 mod icon;
