@@ -2,6 +2,9 @@
 //!   cargo run --example gen_assets
 //! Writes `assets/app.ico` and the Microsoft Store logo set in `assets/store`.
 
+#[path = "../src/feedback.rs"]
+#[allow(dead_code)]
+mod feedback;
 #[path = "../src/i18n/mod.rs"]
 #[allow(dead_code)]
 mod i18n;

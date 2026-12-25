@@ -3,6 +3,7 @@
 //! so none of this (OpenGL context, fonts, textures) sits in memory while idle.
 
 mod chart;
+mod scenes;
 mod settings_panel;
 
 use crate::i18n::{self, fill, Lang, Strings};
@@ -10,6 +11,7 @@ use crate::ipc::{self, Connection};
 use crate::model::{Message, Request, Sample, Snapshot, UpdateStatus};
 use crate::paths::APP_TITLE;
 use crate::settings::Settings;
+use crate::shots::Shots;
 use eframe::egui::{self, Color32, RichText, ViewportCommand};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -81,16 +83,42 @@ pub fn run(kind: &str, anchor: Option<(i32, i32)>) -> i32 {
         APP_TITLE,
         opts,
         Box::new(move |cc| {
-            // Always dark, regardless of the system theme: the chart is designed for it.
-            cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
-            cc.egui_ctx.all_styles_mut(|style| {
-                style.visuals.panel_fill = Color32::from_rgb(24, 24, 28);
-                style.visuals.window_fill = Color32::from_rgb(24, 24, 28);
-            });
+            dark_theme(&cc.egui_ctx);
             Ok(Box::new(UiApp::new(kind, tab, cc.egui_ctx.clone(), anchor.unwrap_or((0, 0)))))
         }),
     );
     if result.is_err() { 1 } else { 0 }
+}
+
+/// Screenshot mode (`--shots`): the main window showing made-up scenes.
+pub fn run_shots(shots: Shots, lang: Lang) -> i32 {
+    let icon = egui::IconData { rgba: crate::icon::app_rgba(64), width: 64, height: 64 };
+    let vp = egui::ViewportBuilder::default()
+        .with_icon(icon)
+        .with_title(APP_TITLE)
+        .with_inner_size(WINDOW_SIZE);
+    let opts = eframe::NativeOptions { viewport: vp, centered: true, ..Default::default() };
+    let result = eframe::run_native(
+        APP_TITLE,
+        opts,
+        Box::new(move |cc| {
+            dark_theme(&cc.egui_ctx);
+            let mut app = UiApp::new(Kind::Status, Tab::Status, cc.egui_ctx.clone(), (0, 0));
+            app.lang = lang;
+            app.shots = Some(shots);
+            Ok(Box::new(app))
+        }),
+    );
+    if result.is_err() { 1 } else { 0 }
+}
+
+/// Always dark, regardless of the system theme: the chart is designed for it.
+fn dark_theme(ctx: &egui::Context) {
+    ctx.set_theme(egui::ThemePreference::Dark);
+    ctx.all_styles_mut(|style| {
+        style.visuals.panel_fill = Color32::from_rgb(24, 24, 28);
+        style.visuals.window_fill = Color32::from_rgb(24, 24, 28);
+    });
 }
 
 /// Returns a guard handle if we are the only UI window; otherwise focuses the
@@ -154,6 +182,10 @@ struct UiApp {
     fonts_for: Option<Lang>,
     /// The "Rate it on the Store" line (src/rate.rs).
     rate: crate::rate::RatePrompt,
+    /// The "What would make this better?" link and box (src/feedback.rs).
+    feedback: crate::feedback::Feedback,
+    /// Screenshot mode: nothing is connected, saved or sent.
+    shots: Option<Shots>,
 }
 
 impl UiApp {
@@ -179,6 +211,8 @@ impl UiApp {
             lang: i18n::effective(Settings::load(&crate::paths::settings_file()).language),
             fonts_for: None,
             rate: Default::default(),
+            feedback: Default::default(),
+            shots: None,
         }
     }
 
@@ -278,9 +312,14 @@ fn apply_message(d: &mut Data, panel: &mut settings_panel::State, m: Message) {
 
 impl eframe::App for UiApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.pump();
         let ctx = ui.ctx().clone();
-        if self.data.connected {
+        if let Some(scene) = self.shots.as_mut().and_then(|s| s.drive(&ctx, scenes::COUNT)) {
+            self.show_scene(scene);
+        }
+        if self.shots.is_none() {
+            self.pump();
+        }
+        if self.shots.is_none() && self.data.connected {
             self.lang = i18n::effective(self.data.settings.language);
         }
         if self.fonts_for != Some(self.lang) {
@@ -309,7 +348,16 @@ impl eframe::App for UiApp {
             });
         });
 
-        self.rate_moments();
+        self.feedback.set_texts(self.lang.feedback_texts());
+        egui::Panel::bottom("footer").show(ui, |ui| {
+            ui.add_space(3.0);
+            self.feedback.link(ui);
+            ui.add_space(3.0);
+        });
+
+        if self.shots.is_none() {
+            self.rate_moments();
+        }
         if self.rate.visible() && !self.data.settings.rate.closed {
             egui::Panel::bottom("rate").show(ui, |ui| {
                 ui.add_space(3.0);
@@ -335,6 +383,7 @@ impl eframe::App for UiApp {
                 ui.colored_label(Color32::from_rgb(230, 160, 40), text);
             });
         }
+        self.feedback.show(&ctx, env!("CARGO_PKG_VERSION"), self.shots.is_some());
     }
 }
 
@@ -460,7 +509,11 @@ impl UiApp {
         });
         ui.add_space(10.0);
         ui.label(RichText::new(t.data).strong());
-        ui.label(crate::paths::data_dir().display().to_string());
+        // Screenshots must not show this PC's user name.
+        ui.label(match self.shots {
+            Some(_) => r"C:\Users\Alex\AppData\Local\NetworkMonitor\Data".to_owned(),
+            None => crate::paths::data_dir().display().to_string(),
+        });
         ui.add_space(14.0);
         if ui.button(t.quit_app).clicked() {
             self.send(Request::Quit);

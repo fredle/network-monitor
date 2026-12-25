@@ -26,7 +26,7 @@ What you get:
 - A "Force re-roam now" button for when you want to move to a better access point.
 - Every setting is in a Settings panel, with no files to edit. It runs as a normal user, so no administrator rights are needed.
 
-Network use: the app sends a small ping to the host you choose (8.8.8.8 by default) and can check for updates. Nothing about your network is uploaded anywhere. Logs and history stay on your device. No account, no ads.
+Network use: the app sends a small ping to the host you choose (8.8.8.8 by default) and can check for updates. Nothing about your network is uploaded anywhere. Logs and history stay on your device. No account, no ads. If you write a note in the feedback box and press Send, the note, app name, version and platform are sent to the developer.
 
 ## Product features
 

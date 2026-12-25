@@ -13,6 +13,8 @@ pub struct State {
     draft: Settings,
     loaded: bool,
     saved_flash: Option<std::time::Instant>,
+    /// Screenshot mode: scroll the form to the Roaming section.
+    pub show_roaming: bool,
 }
 
 impl State {
@@ -81,6 +83,9 @@ impl State {
                 row(ui, t.scan_every, |ui| ms(ui, &mut d.scan_interval_ms, 5000..=600_000, 1000.0));
             });
             let auto = d.auto_roam;
+            if self.show_roaming {
+                ui.scroll_to_cursor_animation(Some(egui::Align::TOP), egui::style::ScrollAnimation::none());
+            }
             section(ui, t.sec_roaming, |ui| {
                 row(ui, t.auto_roaming, |ui| {
                     ui.checkbox(&mut d.auto_roam, t.auto_roaming_cb);

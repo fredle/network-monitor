@@ -1,6 +1,6 @@
 [package]
 name = "network-monitor"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 description = "Wi-Fi and ping monitor for the Windows system tray"
 publish = false
@@ -17,6 +17,8 @@ interprocess = "2.4"
 windows-registry = "0.100"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Already in the build through velopack; used to send in-app feedback.
+ureq = "3"
 
 [dependencies.windows]
 version = "0.62"

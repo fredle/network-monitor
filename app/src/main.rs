@@ -3,6 +3,7 @@
 
 mod engine;
 mod events;
+mod feedback;
 mod history;
 mod i18n;
 mod icon;
@@ -15,6 +16,7 @@ mod platform;
 mod rate;
 mod roam;
 mod settings;
+mod shots;
 mod timefmt;
 mod theme;
 mod tray;
@@ -37,6 +39,15 @@ fn main() {
         .run();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Store screenshots: made-up scenes only, in English unless `--lang` asks otherwise.
+    if let Some(shots) = shots::Shots::from_args(&args) {
+        let lang = args
+            .iter()
+            .position(|a| a == "--lang")
+            .and_then(|i| args.get(i + 1))
+            .map_or(i18n::Lang::En, |l| i18n::Lang::from_locale(l));
+        std::process::exit(ui::run_shots(shots, lang));
+    }
     if let Some(i) = args.iter().position(|a| a == "--ui") {
         let kind = args.get(i + 1).map(String::as_str).unwrap_or("status");
         let anchor = args

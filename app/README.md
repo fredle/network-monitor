@@ -52,6 +52,7 @@ cargo build --release
 cargo test                          # 44 tests; include live ICMP and Event Log calls
 cargo test -- --ignored             # also re-associates to your current AP (safe no-op roam)
 cargo run --example gen_assets      # regenerate assets/app.ico and assets/store logos
+target\release\network-monitor.exe --shots out --lang de-DE   # Store screenshots, made-up data
 ```
 
 ## Release
