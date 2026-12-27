@@ -71,6 +71,18 @@ pub enum Health {
 }
 
 impl Snapshot {
+    /// The health in a word, so it does not rest on the icon's colour.
+    pub fn verdict<'a>(&self, s: &Settings, t: &'a crate::i18n::Strings) -> &'a str {
+        match self.health(s) {
+            Health::Roaming => t.re_roaming,
+            Health::Idle => t.starting_word,
+            Health::Bad => t.health_lost,
+            Health::Good => t.health_good,
+            Health::Warn if self.wifi.as_ref().is_some_and(|w| w.rssi <= s.weak_signal_dbm) => t.health_weak,
+            Health::Warn => t.health_slow,
+        }
+    }
+
     pub fn health(&self, s: &Settings) -> Health {
         if self.reroaming {
             return Health::Roaming;

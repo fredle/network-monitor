@@ -89,7 +89,7 @@ impl Lang {
             Lang::De => Texts {
                 link: "Was würde die App besser machen?",
                 title: "Was würde die App besser machen?",
-                intro: "Fehlt etwas, ist etwas unklar oder störend? Sagen Sie es dem Entwickler. Gesendet werden nur Ihre Nachricht und die App-Version, nie Ihr Name oder Ihre E-Mail-Adresse.",
+                intro: "Fehlt etwas, ist etwas unklar oder störend? Sagen Sie es dem Entwickler. Gesendet werden nur Ihre Nachricht, Name und Version der App und „Windows“, nie Ihr Name oder Ihre E-Mail-Adresse.",
                 hint: "Besser wäre es, wenn ...",
                 send: "Senden",
                 sending: "Wird gesendet ...",
@@ -101,7 +101,7 @@ impl Lang {
             Lang::Fr => Texts {
                 link: "Qu'est-ce qui rendrait l'application meilleure ?",
                 title: "Qu'est-ce qui rendrait l'application meilleure ?",
-                intro: "Quelque chose manque, est déroutant ou agaçant ? Dites-le au développeur. Seuls votre message et la version de l'application sont envoyés, jamais votre nom ni votre adresse e-mail.",
+                intro: "Quelque chose manque, est déroutant ou agaçant ? Dites-le au développeur. Seuls votre message, le nom et la version de l'application et « Windows » sont envoyés, jamais votre nom ni votre adresse e-mail.",
                 hint: "Ce serait mieux si...",
                 send: "Envoyer",
                 sending: "Envoi...",
@@ -113,7 +113,7 @@ impl Lang {
             Lang::Es => Texts {
                 link: "¿Qué haría mejor esta aplicación?",
                 title: "¿Qué haría mejor esta aplicación?",
-                intro: "¿Falta algo, hay algo confuso o molesto? Cuénteselo al desarrollador. Solo se envían su mensaje y la versión de la aplicación, nunca su nombre ni su correo electrónico.",
+                intro: "¿Falta algo, hay algo confuso o molesto? Cuénteselo al desarrollador. Solo se envían su mensaje, el nombre y la versión de la aplicación y «Windows», nunca su nombre ni su correo electrónico.",
                 hint: "Sería mejor si...",
                 send: "Enviar",
                 sending: "Enviando...",
@@ -125,7 +125,7 @@ impl Lang {
             Lang::It => Texts {
                 link: "Cosa renderebbe l'app migliore?",
                 title: "Cosa renderebbe l'app migliore?",
-                intro: "Manca qualcosa, c'è qualcosa di poco chiaro o fastidioso? Lo dica allo sviluppatore. Vengono inviati solo il messaggio e la versione dell'app, mai il nome o l'indirizzo email.",
+                intro: "Manca qualcosa, c'è qualcosa di poco chiaro o fastidioso? Lo dica allo sviluppatore. Vengono inviati solo il messaggio, il nome e la versione dell'app e «Windows», mai il nome o l'indirizzo email.",
                 hint: "Sarebbe meglio se...",
                 send: "Invia",
                 sending: "Invio in corso...",
@@ -137,7 +137,7 @@ impl Lang {
             Lang::Pt => Texts {
                 link: "O que tornaria o aplicativo melhor?",
                 title: "O que tornaria o aplicativo melhor?",
-                intro: "Falta algo, algo está confuso ou incomoda? Conte ao desenvolvedor. Só são enviadas a sua mensagem e a versão do aplicativo, nunca o seu nome ou e-mail.",
+                intro: "Falta algo, algo está confuso ou incomoda? Conte ao desenvolvedor. Só são enviados a sua mensagem, o nome e a versão do aplicativo e «Windows», nunca o seu nome ou e-mail.",
                 hint: "Seria melhor se...",
                 send: "Enviar",
                 sending: "Enviando...",
@@ -149,7 +149,7 @@ impl Lang {
             Lang::Nl => Texts {
                 link: "Wat zou de app beter maken?",
                 title: "Wat zou de app beter maken?",
-                intro: "Mist er iets, is iets onduidelijk of irritant? Laat het de ontwikkelaar weten. Alleen uw bericht en de appversie worden verzonden, nooit uw naam of e-mailadres.",
+                intro: "Mist er iets, is iets onduidelijk of irritant? Laat het de ontwikkelaar weten. Alleen uw bericht, de naam en versie van de app en “Windows” worden verzonden, nooit uw naam of e-mailadres.",
                 hint: "Het zou beter zijn als...",
                 send: "Verzenden",
                 sending: "Bezig met verzenden...",
@@ -161,7 +161,7 @@ impl Lang {
             Lang::Pl => Texts {
                 link: "Co ulepszyłoby tę aplikację?",
                 title: "Co ulepszyłoby tę aplikację?",
-                intro: "Czegoś brakuje, coś jest niejasne lub irytujące? Napisz o tym twórcy aplikacji. Wysyłana jest tylko wiadomość i wersja aplikacji, nigdy imię, nazwisko ani adres e-mail.",
+                intro: "Czegoś brakuje, coś jest niejasne lub irytujące? Napisz o tym twórcy aplikacji. Wysyłane są tylko wiadomość, nazwa i wersja aplikacji oraz „Windows”, nigdy imię, nazwisko ani adres e-mail.",
                 hint: "Byłoby lepiej, gdyby...",
                 send: "Wyślij",
                 sending: "Wysyłanie...",
@@ -173,7 +173,7 @@ impl Lang {
             Lang::Tr => Texts {
                 link: "Bu uygulamayı ne daha iyi yapar?",
                 title: "Bu uygulamayı ne daha iyi yapar?",
-                intro: "Eksik, kafa karıştırıcı ya da can sıkıcı bir şey mi var? Geliştiriciye yazın. Yalnızca notunuz ve uygulama sürümü gönderilir; adınız veya e-posta adresiniz asla gönderilmez.",
+                intro: "Eksik, kafa karıştırıcı ya da can sıkıcı bir şey mi var? Geliştiriciye yazın. Yalnızca notunuz, uygulamanın adı ve sürümü ile “Windows” gönderilir; adınız veya e-posta adresiniz asla gönderilmez.",
                 hint: "Şöyle olsa daha iyi olurdu...",
                 send: "Gönder",
                 sending: "Gönderiliyor...",
@@ -185,7 +185,7 @@ impl Lang {
             Lang::Ru => Texts {
                 link: "Что сделало бы приложение лучше?",
                 title: "Что сделало бы приложение лучше?",
-                intro: "Чего-то не хватает, что-то непонятно или раздражает? Напишите разработчику. Отправляются только ваше сообщение и версия приложения, но никогда ваше имя или адрес электронной почты.",
+                intro: "Чего-то не хватает, что-то непонятно или раздражает? Напишите разработчику. Отправляются только ваше сообщение, название и версия приложения и «Windows», но никогда ваше имя или адрес электронной почты.",
                 hint: "Было бы лучше, если бы...",
                 send: "Отправить",
                 sending: "Отправка...",
@@ -197,7 +197,7 @@ impl Lang {
             Lang::Ja => Texts {
                 link: "このアプリをもっと良くするには？",
                 title: "このアプリをもっと良くするには？",
-                intro: "足りない機能、わかりにくい点、気になる点はありませんか？開発者にお知らせください。送信されるのはメッセージとアプリのバージョンだけで、名前やメールアドレスは送信されません。",
+                intro: "足りない機能、わかりにくい点、気になる点はありませんか？開発者にお知らせください。送信されるのはメッセージ、アプリの名前とバージョン、「Windows」だけで、名前やメールアドレスは送信されません。",
                 hint: "こうなるともっと良い…",
                 send: "送信",
                 sending: "送信中…",
@@ -209,7 +209,7 @@ impl Lang {
             Lang::Ko => Texts {
                 link: "이 앱을 더 좋게 만들려면?",
                 title: "이 앱을 더 좋게 만들려면?",
-                intro: "부족한 점, 헷갈리는 점, 불편한 점이 있나요? 개발자에게 알려 주세요. 메시지와 앱 버전만 전송되며, 이름이나 이메일 주소는 전송되지 않습니다.",
+                intro: "부족한 점, 헷갈리는 점, 불편한 점이 있나요? 개발자에게 알려 주세요. 메시지, 앱 이름과 버전, “Windows”만 전송되며, 이름이나 이메일 주소는 전송되지 않습니다.",
                 hint: "이렇게 되면 더 좋겠어요...",
                 send: "보내기",
                 sending: "보내는 중...",
@@ -221,7 +221,7 @@ impl Lang {
             Lang::ZhHans => Texts {
                 link: "怎样能让这个应用更好？",
                 title: "怎样能让这个应用更好？",
-                intro: "有缺少的功能、令人困惑或烦人的地方吗？请告诉开发者。只会发送您的留言和应用版本，绝不会发送您的姓名或电子邮件地址。",
+                intro: "有缺少的功能、令人困惑或烦人的地方吗？请告诉开发者。只会发送您的留言、应用名称和版本以及“Windows”，绝不会发送您的姓名或电子邮件地址。",
                 hint: "如果……会更好",
                 send: "发送",
                 sending: "正在发送…",
@@ -233,7 +233,7 @@ impl Lang {
             Lang::ZhHant => Texts {
                 link: "怎樣能讓這個應用程式更好？",
                 title: "怎樣能讓這個應用程式更好？",
-                intro: "有缺少的功能、令人困惑或惱人的地方嗎？請告訴開發者。只會傳送您的留言和應用程式版本，絕不會傳送您的姓名或電子郵件地址。",
+                intro: "有缺少的功能、令人困惑或惱人的地方嗎？請告訴開發者。只會傳送您的留言、應用程式名稱和版本以及「Windows」，絕不會傳送您的姓名或電子郵件地址。",
                 hint: "如果……會更好",
                 send: "傳送",
                 sending: "正在傳送…",
@@ -500,6 +500,12 @@ define_strings! {
     t_startup_failed,
     t_startup_blocked,
     t_running,
+    // The one-word verdict (status tab, tray)
+    health_good,
+    health_slow,
+    health_weak,
+    health_lost,
+    no_wifi_watch,
 }
 
 #[cfg(test)]

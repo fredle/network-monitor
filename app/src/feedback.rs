@@ -85,7 +85,7 @@ impl Texts {
     pub const ENGLISH: Texts = Texts {
         link: "What would make this better?",
         title: "What would make this better?",
-        intro: "Something missing, confusing or annoying? Tell the developer. Only your note and the app version are sent, never your name or email.",
+        intro: "Something missing, confusing or annoying? Tell the developer. Only your note, the app's name and version and \"Windows\" are sent, never your name or email.",
         hint: "It would be better if...",
         send: "Send",
         sending: "Sending...",

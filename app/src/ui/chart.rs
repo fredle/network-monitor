@@ -58,6 +58,7 @@ pub fn draw(ui: &mut egui::Ui, size: Vec2, samples: &[Sample], slow_avg_ms: u32,
     let hud_font = FontId::monospace(12.5);
 
     if samples.len() < 2 {
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, t.collecting));
         painter.text(rect.center(), Align2::CENTER_CENTER, t.collecting, hud_font, COL_TEXT);
         return;
     }
@@ -139,23 +140,19 @@ pub fn draw(ui: &mut egui::Ui, size: Vec2, samples: &[Sample], slow_avg_ms: u32,
         painter.text(Pos2::new(plot.center().x, y_lbl), Align2::CENTER_TOP, local_hms(samples[n / 2].t), font, COL_TEXT);
     }
 
-    // HUD
-    painter.text(
-        Pos2::new(plot.right(), rect.top() + 4.0),
-        Align2::RIGHT_TOP,
-        crate::i18n::fill(
-            t.chart_hud,
-            &[
-                ("min", &st.min.to_string()),
-                ("avg", &st.avg.to_string()),
-                ("max", &st.max.to_string()),
-                ("drops", &st.drops.to_string()),
-                ("total", &st.total.to_string()),
-            ],
-        ),
-        hud_font,
-        COL_TEXT,
+    // HUD, which is also what a screen reader hears for the chart.
+    let hud = crate::i18n::fill(
+        t.chart_hud,
+        &[
+            ("min", &st.min.to_string()),
+            ("avg", &st.avg.to_string()),
+            ("max", &st.max.to_string()),
+            ("drops", &st.drops.to_string()),
+            ("total", &st.total.to_string()),
+        ],
     );
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &hud));
+    painter.text(Pos2::new(plot.right(), rect.top() + 4.0), Align2::RIGHT_TOP, hud, hud_font, COL_TEXT);
 }
 
 #[cfg(test)]

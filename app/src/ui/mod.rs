@@ -159,6 +159,13 @@ fn place_popup(anchor: (i32, i32), size_logical: [f32; 2]) -> egui::Pos2 {
     }
 }
 
+impl Data {
+    /// Nothing is known about Wi-Fi until the daemon has answered.
+    fn connected_or_shot(&self, shot: bool) -> bool {
+        self.connected || shot
+    }
+}
+
 pub(crate) struct Data {
     pub connected: bool,
     pub settings: Settings,
@@ -404,7 +411,11 @@ impl UiApp {
         }
         let mut clicked = false;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(24, 24, 28))).show(ui, |ui| {
-            clicked = ui.interact(ui.max_rect(), ui.id().with("open"), egui::Sense::click()).clicked();
+            let open = ui.interact(ui.max_rect(), ui.id().with("open"), egui::Sense::click());
+            // Screen readers: the whole popup is one button.
+            let line = summary_line(&self.data.snap, t);
+            open.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &line));
+            clicked = open.clicked();
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.add_space(6.0);
@@ -449,27 +460,45 @@ impl UiApp {
         let snap = self.data.snap.clone();
         let w = snap.wifi.clone();
         ui.add_space(6.0);
-        egui::Grid::new("status").num_columns(4).spacing([24.0, 4.0]).show(ui, |ui| {
-            let dash = "-".to_string();
-            let kv = |ui: &mut egui::Ui, k: &str, v: String| {
-                ui.label(RichText::new(k).color(Color32::from_rgb(150, 150, 165)));
-                ui.label(RichText::new(v).monospace());
-            };
-            kv(ui, "SSID", w.as_ref().map_or(dash.clone(), |w| w.ssid.clone()));
-            kv(ui, "BSSID", w.as_ref().map_or(dash.clone(), |w| w.bssid.clone()));
-            ui.end_row();
-            kv(ui, t.l_band_channel, w.as_ref().map_or(dash.clone(), |w| format!("{} / {}", w.band, w.channel)));
-            kv(ui, t.l_signal, w.as_ref().map_or(dash.clone(), |w| format!("{}%  ({} dBm)", w.signal_pct, w.rssi)));
-            ui.end_row();
-            kv(ui, t.l_rate, w.as_ref().map_or(dash.clone(), |w| format!("{}/{} Mbps", w.rx_mbps, w.tx_mbps)));
-            kv(ui, t.l_adapter, snap.adapter.clone().unwrap_or(dash.clone()));
-            ui.end_row();
-            kv(ui, t.l_ping, ping_text(&snap, t));
-            kv(ui, t.l_drops, format!("{} / {}", snap.drops, snap.total));
-            ui.end_row();
-            kv(ui, t.l_driver_events, snap.driver_events.to_string());
-            kv(ui, t.l_roams_links, format!("{} / {}{}", snap.roams, snap.link_loss, if snap.reroaming { format!("   {}", t.re_roaming) } else { String::new() }));
-            ui.end_row();
+        let health = snap.health(&self.data.settings);
+        let [r, g, b] = crate::icon::status_color(health).map(|c| (c * 255.0) as u8);
+        ui.label(RichText::new(snap.verdict(&self.data.settings, t)).size(18.0).strong().color(Color32::from_rgb(r, g, b)));
+        if w.is_none() && self.data.connected_or_shot(self.shots.is_some()) {
+            ui.label(t.no_wifi_watch);
+        }
+        ui.add_space(4.0);
+        let dash = || "-".to_string();
+        // Two halves that share the width: a long label or adapter name is cut
+        // short (hover shows it) instead of pushing the chart off the window.
+        let left = [
+            ("SSID", w.as_ref().map_or_else(dash, |w| w.ssid.clone())),
+            (t.l_band_channel, w.as_ref().map_or_else(dash, |w| format!("{} / {}", w.band, w.channel))),
+            (t.l_rate, w.as_ref().map_or_else(dash, |w| format!("{}/{} Mbps", w.rx_mbps, w.tx_mbps))),
+            (t.l_ping, ping_text(&snap, t)),
+            (t.l_driver_events, snap.driver_events.to_string()),
+        ];
+        let right = [
+            ("BSSID", w.as_ref().map_or_else(dash, |w| w.bssid.clone())),
+            (t.l_signal, w.as_ref().map_or_else(dash, |w| format!("{}%  ({} dBm)", w.signal_pct, w.rssi))),
+            (t.l_adapter, snap.adapter.clone().unwrap_or_else(dash)),
+            (t.l_drops, format!("{} / {}", snap.drops, snap.total)),
+            (t.l_roams_links, format!("{} / {}", snap.roams, snap.link_loss)),
+        ];
+        ui.columns(2, |columns| {
+            for (i, (ui, rows)) in columns.iter_mut().zip([left, right]).enumerate() {
+                let half = ui.available_width();
+                egui::Grid::new(("status", i)).num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
+                    for (k, v) in rows {
+                        let key = RichText::new(k).color(Color32::from_rgb(150, 150, 165));
+                        let name = ui.scope(|ui| {
+                            ui.set_max_width(half * 0.6);
+                            ui.add(egui::Label::new(key).truncate())
+                        });
+                        ui.add(egui::Label::new(RichText::new(v).monospace()).truncate()).labelled_by(name.inner.id);
+                        ui.end_row();
+                    }
+                });
+            }
         });
         ui.add_space(6.0);
         ui.horizontal(|ui| {

@@ -5,6 +5,7 @@
 use crate::engine::Shared;
 use crate::i18n::{self, fill, Strings};
 use crate::icon;
+use crate::settings::Settings;
 use crate::model::{Health, Request, Sample, Snapshot, UpdateStatus};
 use crate::paths::APP_TITLE;
 use crate::update;
@@ -129,7 +130,7 @@ impl Ui {
     }
 }
 
-pub fn run(shared: Arc<Shared>, updater: Sender<update::Cmd>) -> Receiver<Action> {
+pub fn run(shared: Arc<Shared>, updater: Sender<update::Cmd>, open_window: bool) -> Receiver<Action> {
     // The pipe server and tray callbacks feed this channel; the loop below drains it.
     let (tx, rx) = channel::<Action>();
     let main_tid = unsafe { GetCurrentThreadId() };
@@ -194,6 +195,9 @@ pub fn run(shared: Arc<Shared>, updater: Sender<update::Cmd>) -> Receiver<Action
     crate::platform::promote_tray_icon();
 
     let mut ui = Ui { window: None, popup: None, hover: None, hover_timer: 0 };
+    if open_window {
+        ui.show_window("status");
+    }
     let mut shown_health = (Health::Idle, i64::MIN);
     let mut update_ready = false;
     let fixed = Fixed { show: &m_show, settings: &m_settings, reroam: &m_reroam, logs: &m_logs, quit: &m_quit };
@@ -318,8 +322,8 @@ fn refresh(
             *shown = key;
         }
     }
-    let _ = tray.set_tooltip(Some(tooltip(&snap, t)));
-    m_status.set_text(status_line(&snap, t));
+    let _ = tray.set_tooltip(Some(tooltip(&snap, &settings, t)));
+    m_status.set_text(status_line(&snap, &settings, t));
 
     let (text, ready) = update_menu_text(&snap.update, t);
     if ready != *update_ready {
@@ -349,7 +353,7 @@ fn update_menu_text(u: &UpdateStatus, t: &Strings) -> (String, bool) {
 }
 
 /// `NotifyIconData.szTip` holds 127 characters; stay under that.
-pub fn tooltip(snap: &Snapshot, t: &Strings) -> String {
+pub fn tooltip(snap: &Snapshot, settings: &Settings, t: &Strings) -> String {
     let ms = match (snap.have_ping, snap.last_ping_ms) {
         (false, _) => "...".to_string(),
         (true, None) => t.drop_word.to_string(),
@@ -362,12 +366,10 @@ pub fn tooltip(snap: &Snapshot, t: &Strings) -> String {
     } else {
         String::new()
     };
+    let state = health_and_ping(snap, settings, t, &ms);
     let mut t = match &snap.wifi {
-        Some(w) => {
-            let tail = w.bssid.rsplit(':').take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(":");
-            format!("{ms}  {}% {}dBm{flag}\n{tail}  ch{} {}/{}M", w.signal_pct, w.rssi, w.channel, w.rx_mbps, w.tx_mbps)
-        }
-        None => format!("{ms}  {}{flag}", t.no_wifi),
+        Some(w) => format!("{}: {state}{flag}\n{}% {}dBm  ch{} {}/{}M", w.ssid, w.signal_pct, w.rssi, w.channel, w.rx_mbps, w.tx_mbps),
+        None => format!("{state}{flag}\n{}", t.no_wifi),
     };
     if t.chars().count() > 120 {
         t = t.chars().take(120).collect();
@@ -375,15 +377,26 @@ pub fn tooltip(snap: &Snapshot, t: &Strings) -> String {
     t
 }
 
-fn status_line(snap: &Snapshot, t: &Strings) -> String {
+/// "Good, 23ms"; a lost connection needs no second word for it.
+fn health_and_ping(snap: &Snapshot, settings: &Settings, t: &Strings, ms: &str) -> String {
+    let word = snap.verdict(settings, t);
+    if snap.have_ping && snap.last_ping_ms.is_none() && !snap.reroaming {
+        word.to_string()
+    } else {
+        format!("{word}, {ms}")
+    }
+}
+
+fn status_line(snap: &Snapshot, settings: &Settings, t: &Strings) -> String {
     let ms = match (snap.have_ping, snap.last_ping_ms) {
         (false, _) => t.starting_word.to_string(),
         (true, None) => t.drop_word.to_string(),
         (true, Some(v)) => format!("{v}ms"),
     };
+    let state = health_and_ping(snap, settings, t, &ms);
     match &snap.wifi {
-        Some(w) => format!("{ms}   {}   {}%", w.bssid, w.signal_pct),
-        None => format!("{ms}   {}", t.not_connected),
+        Some(w) => format!("{}: {state}", w.ssid),
+        None => format!("{state}   {}", t.not_connected),
     }
 }
 
@@ -410,16 +423,16 @@ mod tests {
             }),
             ..Snapshot::default()
         };
-        let t = tooltip(&snap, crate::i18n::Lang::En.strings());
+        let t = tooltip(&snap, &Settings::default(), crate::i18n::Lang::En.strings());
         assert!(t.chars().count() <= 127);
         assert!(t.contains("23ms"));
-        assert!(t.contains("10:00:01"));
+        assert!(t.starts_with("x: Good, 23ms"));
         assert!(t.contains("!12"));
     }
 
     #[test]
     fn tooltip_handles_no_wifi_and_drops() {
         let snap = Snapshot { have_ping: true, last_ping_ms: None, ..Snapshot::default() };
-        assert_eq!(tooltip(&snap, crate::i18n::Lang::En.strings()), "DROP  no Wi-Fi");
+        assert_eq!(tooltip(&snap, &Settings::default(), crate::i18n::Lang::En.strings()), "Connection lost\nno Wi-Fi");
     }
 }

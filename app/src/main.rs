@@ -20,6 +20,7 @@ mod shots;
 mod timefmt;
 mod theme;
 mod tray;
+mod trust;
 mod ui;
 mod update;
 mod wifi;
@@ -35,6 +36,8 @@ fn main() {
     // the process does its bookkeeping and exits before anything else runs.
     velopack::VelopackApp::build()
         .set_app_user_model_id(paths::AUMID)
+        // A downloaded package is applied only by update.rs, after its check.
+        .set_auto_apply_on_startup(false)
         .on_first_run(|_| update::FIRST_RUN.store(true, std::sync::atomic::Ordering::Relaxed))
         .run();
 
@@ -105,7 +108,10 @@ fn run_daemon(background: bool) {
         });
     }
 
-    tray::run(std::sync::Arc::clone(&shared), updater);
+    // Opened by hand (or by Setup): show the window, or nothing seems to happen.
+    // The sign-in entry and the restart after an update pass --background.
+    let open = !background && !platform::is_packaged();
+    tray::run(std::sync::Arc::clone(&shared), updater, open);
 
     shared.request_quit();
     logging::info("quit");

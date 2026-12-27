@@ -66,6 +66,8 @@ CI does this on a `v*` tag (`.github/workflows/release.yml`): it checks the tag 
 
 **Updates need a public repo** (or another reachable feed): the updater downloads release assets anonymously. Set the feed in *Settings > Updates > Update source*; it accepts a GitHub URL, any HTTP folder of Velopack files, or a local folder.
 
+**Only signed updates are installed:** whatever the feed is, every program in a downloaded package must carry FBL Consulting Ltd's Authenticode signature (`src/trust.rs`). A fork that publishes its own releases has to change that check.
+
 ## Layout
 
 | File | |

@@ -1,6 +1,6 @@
 [package]
 name = "network-monitor"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 description = "Wi-Fi and ping monitor for the Windows system tray"
 publish = false
@@ -10,9 +10,10 @@ name = "network-monitor"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "0.36", default-features = false, features = ["glow", "default_fonts"] }
+eframe = { version = "0.36", default-features = false, features = ["accesskit", "glow", "default_fonts"] }
 tray-icon = "0.26"
-velopack = "1.2.161"
+# `public-utils`: the package reader and locator that src/trust.rs and update.rs use.
+velopack = { version = "1.2.161", features = ["public-utils"] }
 interprocess = "2.4"
 windows-registry = "0.100"
 serde = { version = "1", features = ["derive"] }
@@ -30,6 +31,11 @@ features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_NetworkManagement_WiFi",
     "Win32_Networking_WinSock",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+    "Win32_Storage_FileSystem",
     "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
     "Win32_System_EventLog",

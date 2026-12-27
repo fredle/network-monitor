@@ -1,12 +1,13 @@
 name: Release
 
-# Push a tag like v0.2.0 to build, (optionally) sign, and publish a Velopack release
+# Push a tag like v0.2.0 to build, sign, and publish a Velopack release
 # to GitHub Releases. Installed copies update themselves from there.
 #
-# Signing uses Azure Trusted Signing and runs only when the `release` environment
-# defines AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID. Without them the
-# release is published unsigned (fine for testing; the Microsoft Store and SmartScreen
-# want it signed).
+# Signing uses Azure Trusted Signing and needs AZURE_CLIENT_ID / AZURE_TENANT_ID /
+# AZURE_SUBSCRIPTION_ID in the `release` environment. Without them the run fails:
+# installed copies refuse an update that is not signed by us (app/src/trust.rs).
+#
+# Actions and tools are pinned; raise the pins on purpose, not by drift.
 
 on:
   push:
@@ -27,10 +28,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       - name: Check the tag matches Cargo.toml
         shell: pwsh
@@ -50,7 +53,8 @@ jobs:
       - name: Install vpk
         shell: pwsh
         run: |
-          dotnet tool install -g vpk
+          # The same version as the velopack crate in Cargo.lock.
+          dotnet tool install -g vpk --version 1.2.161
           "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Detect signing configuration
@@ -58,11 +62,11 @@ jobs:
         run: |
           $on = if ("${{ vars.AZURE_CLIENT_ID }}") { 'true' } else { 'false' }
           "SIGNING=$on" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          if ($on -eq 'false') { Write-Host '::warning::No Azure signing variables; publishing an UNSIGNED release.' }
+          if ($on -eq 'false') { throw 'No Azure signing variables: a release is never published unsigned.' }
 
       - name: Azure login (OIDC)
         if: env.SIGNING == 'true'
-        uses: azure/login@v2
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -73,8 +77,12 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path trustedsigning | Out-Null
-          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Trusted.Signing.Client" -OutFile trustedsigning\client.nupkg
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Trusted.Signing.Client/1.0.95" -OutFile trustedsigning\client.nupkg
           Expand-Archive -Path trustedsigning\client.nupkg -DestinationPath trustedsigning\extracted -Force
+          $dlib = Get-AuthenticodeSignature trustedsigning\extracted\bin\x64\Azure.CodeSigning.Dlib.dll
+          if ($dlib.Status -ne 'Valid' -or $dlib.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+            throw "the signing library is not signed by Microsoft ($($dlib.Status))"
+          }
           @'
           {
             "Endpoint": "https://weu.codesigning.azure.net/",
@@ -164,7 +172,7 @@ jobs:
       # Skipped until STORE_PRODUCT_ID is set on the repo.
       - name: Set up Microsoft Store Developer CLI
         if: ${{ vars.STORE_PRODUCT_ID != '' }}
-        uses: microsoft/microsoft-store-apppublisher@v1.1
+        uses: microsoft/microsoft-store-apppublisher@15abd1c50fcc164b19cb240fb04ef3c49bf715a2 # v1.1
 
       - name: Submit to Microsoft Store
         if: ${{ vars.STORE_PRODUCT_ID != '' }}
